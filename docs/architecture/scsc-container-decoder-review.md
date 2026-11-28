@@ -165,3 +165,11 @@ the source both before and after staging, re-decodes the staged BSII payload,
 compares all bytes outside the approved scalar spans, and uses a no-overwrite
 publish operation. These checks reduce accidental source or structural
 changes; they do not establish container authentication or game acceptance.
+
+The change was pushed as commit `b4893880c923276f357be6511c51662f82866b02`.
+GitHub Actions run [46149263778](https://github.com/Reina-Kousaka1/TS-SE-Tool/actions/runs/46149263778)
+passed all seven jobs. The Linux x64 .NET 10 suite reported 625 passed and 0
+failed; Windows x64/ARM64, Linux x64/ARM64, macOS x64 and Fedora RPM x64/ARM64
+also completed successfully. This validates the synthetic diagnostic writer
+tests and the existing platform/package checks, not a real-save export or an
+in-game load.
