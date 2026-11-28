@@ -362,6 +362,8 @@ public sealed class LegacyBinaryProfilePreviewTests
         byte[]? candidate = null;
         byte[]? outputBytes = null;
         string? directory = null;
+        bool preserveOutput = !string.IsNullOrWhiteSpace(
+            Environment.GetEnvironmentVariable("TSSE_REAL_SAVE_COPY_OUTPUT_PATH"));
         try
         {
             using (SiiDecodedSave decoded = SiiSaveContainerDecoder.Decode(sourceBytes))
@@ -394,8 +396,31 @@ public sealed class LegacyBinaryProfilePreviewTests
             }
             candidate = preview.PreviewBytes;
 
-            directory = CreateTempDirectory();
-            string destinationPath = Path.Combine(directory, "candidate.sii");
+            string destinationPath;
+            if (preserveOutput)
+            {
+                string configuredOutputPath = Environment.GetEnvironmentVariable("TSSE_REAL_SAVE_COPY_OUTPUT_PATH")!;
+                Assert.True(Path.IsPathFullyQualified(configuredOutputPath),
+                    "TSSE_REAL_SAVE_COPY_OUTPUT_PATH must be an absolute path inside the system temporary directory.");
+                destinationPath = Path.GetFullPath(configuredOutputPath);
+                string temporaryRoot = Path.GetFullPath(Path.GetTempPath());
+                string temporaryRootWithSeparator = Path.TrimEndingDirectorySeparator(temporaryRoot) + Path.DirectorySeparatorChar;
+                StringComparison pathComparison = OperatingSystem.IsWindows()
+                    ? StringComparison.OrdinalIgnoreCase
+                    : StringComparison.Ordinal;
+                Assert.True(destinationPath.StartsWith(temporaryRootWithSeparator, pathComparison),
+                    "The preserved candidate must be inside the system temporary directory.");
+                Assert.Equal(".sii", Path.GetExtension(destinationPath), ignoreCase: true);
+                Assert.True(Directory.Exists(Path.GetDirectoryName(destinationPath)));
+                Assert.False(File.Exists(destinationPath) || Directory.Exists(destinationPath),
+                    "The candidate destination must be new; this test never overwrites an existing file.");
+            }
+            else
+            {
+                directory = CreateTempDirectory();
+                destinationPath = Path.Combine(directory, "candidate.sii");
+            }
+
             LegacyBinaryTextSaveCopyResult result = LegacyBinaryTextSaveCopyWriter.WriteNewCopy(
                 sourcePath, destinationPath, payload!, candidate);
 
