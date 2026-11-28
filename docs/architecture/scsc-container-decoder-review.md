@@ -208,5 +208,7 @@ game-semantic roundtrip, and the game has not loaded a generated file. The
 sandboxed `.NET 10` invocation stopped during Windows workload verification.
 Running outside that restriction, the complete `TSSE.NextGen.sln` suite passed
 locally: 631 passed, zero failed on Windows x64, including the new synthetic
-cases. Branch CI is still required to validate the pushed commit across its
-supported matrix.
+cases. Branch CI run [46153311859](https://github.com/Reina-Kousaka1/TS-SE-Tool/actions/runs/46153311859)
+passed all seven jobs across the configured Windows, Linux, macOS and Fedora
+targets. These results still do not validate conversion of the genuine profile
+or in-game loading.
