@@ -211,7 +211,7 @@ game-semantic roundtrip, and the game has not loaded a generated file. With the
 real-copy smoke test explicitly configured, the complete `TSSE.NextGen.sln`
 suite passed locally: 632 passed, zero failed on Windows x64. Without the
 environment variable, 631 passed and that one real-copy test was skipped.
-Branch CI run [46153311859](https://github.com/Reina-Kousaka1/TS-SE-Tool/actions/runs/46153311859)
-passed all seven jobs before the opt-in real-copy test was added; the current
-test change still needs a new branch-CI run. Neither local test run establishes
+Branch CI run [46154603968](https://github.com/Reina-Kousaka1/TS-SE-Tool/actions/runs/46154603968)
+passed all seven jobs for the opt-in test change; CI skipped the real-copy case
+because no user save path is configured. Neither local test run establishes
 in-game loading or Stable readiness.
