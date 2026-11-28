@@ -33,7 +33,7 @@ independent review**. No Architect tool is available in this session.
   padding bytes. Do not treat those bytes as part of the SII payload.
 - Report container authentication as **unverified**. CBC is unauthenticated in
   this reader and the HMAC is not checked; decoded bytes remain untrusted.
-- Keep `ScsC` reconstruction and binary editor export disabled. The real-copy
+- Keep `ScsC` reconstruction and game-save export disabled. The real-copy
   decode does not verify HMAC, test unchanged container roundtrips, establish
   game compatibility, or satisfy an independent security review. The desktop
   may show read-only structural diagnostics without authorizing writes.
@@ -133,9 +133,35 @@ field definition. That could silently replace a non-`none` value. The converter
 now uses only the explicit ordinal mapping and rejects values without a mapping
 as `UnresolvedOrdinal`. Synthetic tests cover both fields with a declared
 mapping and with missing mapping metadata. They do not establish real Coaches
-semantics or game compatibility, and no save-copy writer was enabled.
+semantics or game compatibility, and no game-save writer was enabled.
 
 The local .NET 10 SDK reports version 10.0.404, but its installation is missing
 the workload resolver SDK directories required by MSBuild. The targeted test
 run therefore failed before compilation or test discovery. CI validation is
-required before this change can be treated as tested.
+
+## Raw BSII diagnostic artifact boundary
+
+An internal experimental file writer, currently reachable only from the
+integration-test assembly, can emit a `.bsii-diagnostic` artifact for
+inspection. There is no application or UI export call. It accepts only a new
+destination with that explicit suffix, never overwrites the source or an
+existing destination, checks the source
+against the preview before and immediately before publishing, stages in the
+destination directory, flushes and decodes the staged bytes, then performs a
+no-overwrite move. Candidate bytes are limited to the existing money, XP and
+present Coaches scalar allowlist; structural bytes and unknown field bytes
+must remain unchanged.
+
+This artifact is the unwrapped BSII payload, **not an ETS2/ATS save copy**. It
+does not reconstruct ScsC or authenticate its HMAC, and the editor exposes no
+game-save export path. The extension guard prevents this diagnostic artifact
+writer from creating a file named `.sii`; `GameLoadCompatibilityVerified`
+remains false. Current regression cases use synthetic fixtures. No output was
+written from the user's real save, no in-game load has been attempted, and no
+stable or game-compatibility claim follows.
+
+Self-review by the implementation agent (not independent): validation checks
+the source both before and after staging, re-decodes the staged BSII payload,
+compares all bytes outside the approved scalar spans, and uses a no-overwrite
+publish operation. These checks reduce accidental source or structural
+changes; they do not establish container authentication or game acceptance.

@@ -1,3 +1,6 @@
+using System.Buffers.Binary;
+using System.IO.Compression;
+using System.Security.Cryptography;
 using System.Text;
 using TSSE.Core.Editing;
 using TSSE.GameAdapters.Editing;
@@ -8,6 +11,14 @@ namespace TSSE.Integration.Tests;
 
 public sealed class LegacyBinaryProfilePreviewTests
 {
+    private static readonly byte[] ScsKey =
+    [
+        0x2a, 0x5f, 0xcb, 0x17, 0x91, 0xd2, 0x2f, 0xb6,
+        0x02, 0x45, 0xb3, 0xd8, 0x36, 0x9e, 0xd0, 0xb2,
+        0xc2, 0x73, 0x71, 0x56, 0x3f, 0xbf, 0x1f, 0x3c,
+        0x9e, 0xdf, 0x6b, 0x11, 0x82, 0x5a, 0x5d, 0x0a
+    ];
+
     [Fact]
     public void ReadOnlyInspectorReadsKnownSyntheticBinaryProfileValues()
     {
@@ -133,6 +144,214 @@ public sealed class LegacyBinaryProfilePreviewTests
             new LegacyBinaryProfilePreview(nilExperience, economy.Identifier!));
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ExportsNewRawBsiiCopyFromBinaryOrScsCSourceWithoutChangingSource(bool scsCWrapped)
+    {
+        byte[] payload = BinaryProfileFixture(includeCoachSkill: true, coachSkillTypeCode: 0x27);
+        byte[] sourceBytes = scsCWrapped ? EncryptScsC(payload) : payload;
+        string directory = CreateTempDirectory();
+        try
+        {
+            string sourcePath = Path.Combine(directory, "source.sii");
+            string destinationPath = Path.Combine(directory, "edited-copy.bsii-diagnostic");
+            File.WriteAllBytes(sourcePath, sourceBytes);
+            byte[] originalHash = SHA256.HashData(File.ReadAllBytes(sourcePath));
+            LegacyBinaryProfilePreview preview = CreatePreview(payload);
+            preview.Apply(new ProfileValues(-987654321, 1234, 9));
+            preview.SetCoachSkill("long_duty", 3);
+            byte[] expectedOutput = preview.PreviewBytes;
+
+            LegacyBinaryProfileCopyResult result = LegacyBinaryProfileCopyWriter.WriteNewRawBsiiCopy(
+                sourcePath, destinationPath, payload, expectedOutput);
+
+            Assert.Equal(LegacyBinaryProfileCopyStatus.Success, result.Status);
+            Assert.Equal(expectedOutput.Length, result.BytesWritten!.Value);
+            Assert.Equal(scsCWrapped, result.SourceContainerAuthenticationUnverified);
+            Assert.False(result.GameLoadCompatibilityVerified);
+            Assert.Equal(originalHash, SHA256.HashData(File.ReadAllBytes(sourcePath)));
+
+            byte[] outputBytes = File.ReadAllBytes(destinationPath);
+            Assert.Equal("BSII"u8.ToArray(), outputBytes[..4]);
+            Assert.Equal(expectedOutput, outputBytes);
+            using SiiDecodedSave output = SiiSaveContainerDecoder.Decode(outputBytes);
+            Assert.Equal(SiiPayloadFormat.Binary, output.Format);
+            Assert.False(output.ContainerAuthenticationUnverified);
+            Assert.Equal(expectedOutput, output.Payload.ToArray());
+
+            IReadOnlyList<ExperimentalBinaryBlock> blocks = ExperimentalBinarySiiReader.Read(output.Payload.Span);
+            Assert.Equal("preserve bank unknown field", Assert.Single(blocks, block => block.Type == "bank").StringFields["mod_blob"]);
+            Assert.Equal("preserve economy unknown field", Assert.Single(blocks, block => block.Type == "economy").StringFields["mod_blob"]);
+        }
+        finally
+        {
+            Directory.Delete(directory, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void RawBsiiCopyWriterRejectsUnknownFieldChangesAndCreatesNoOutput()
+    {
+        byte[] original = BinaryProfileFixture();
+        byte[] edited = (byte[])original.Clone();
+        ExperimentalBinaryBlock bank = Assert.Single(ExperimentalBinarySiiReader.Read(original), block => block.Type == "bank");
+        ExperimentalBinaryRawField unknown = bank.RawFields["mod_blob"];
+        edited[unknown.ByteOffset + sizeof(uint)] ^= 1;
+
+        string directory = CreateTempDirectory();
+        try
+        {
+            string sourcePath = Path.Combine(directory, "source.sii");
+            string destinationPath = Path.Combine(directory, "edited-copy.bsii-diagnostic");
+            File.WriteAllBytes(sourcePath, original);
+            byte[] originalHash = SHA256.HashData(File.ReadAllBytes(sourcePath));
+
+            LegacyBinaryProfileCopyResult result = LegacyBinaryProfileCopyWriter.WriteNewRawBsiiCopy(
+                sourcePath, destinationPath, original, edited);
+
+            Assert.Equal(LegacyBinaryProfileCopyStatus.UnapprovedFieldChanged, result.Status);
+            Assert.False(File.Exists(destinationPath));
+            Assert.Equal(originalHash, SHA256.HashData(File.ReadAllBytes(sourcePath)));
+        }
+        finally
+        {
+            Directory.Delete(directory, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void RawBsiiCopyWriterRejectsSourceThatDoesNotMatchPreview()
+    {
+        byte[] previewSource = BinaryProfileFixture();
+        byte[] diskSource = BinaryProfileFixture(experience: 43);
+        LegacyBinaryProfilePreview preview = CreatePreview(previewSource);
+        preview.Apply(preview.Current with { Balance = 99 });
+
+        string directory = CreateTempDirectory();
+        try
+        {
+            string sourcePath = Path.Combine(directory, "source.sii");
+            string destinationPath = Path.Combine(directory, "edited-copy.bsii-diagnostic");
+            File.WriteAllBytes(sourcePath, diskSource);
+
+            LegacyBinaryProfileCopyResult result = LegacyBinaryProfileCopyWriter.WriteNewRawBsiiCopy(
+                sourcePath, destinationPath, previewSource, preview.PreviewBytes);
+
+            Assert.Equal(LegacyBinaryProfileCopyStatus.PreviewSourceMismatch, result.Status);
+            Assert.False(File.Exists(destinationPath));
+        }
+        finally
+        {
+            Directory.Delete(directory, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void RawBsiiCopyWriterNeverOverwritesAnExistingDestination()
+    {
+        byte[] payload = BinaryProfileFixture();
+        LegacyBinaryProfilePreview preview = CreatePreview(payload);
+        preview.Apply(preview.Current with { Balance = 99 });
+        string directory = CreateTempDirectory();
+        try
+        {
+            string sourcePath = Path.Combine(directory, "source.sii");
+            string destinationPath = Path.Combine(directory, "edited-copy.bsii-diagnostic");
+            byte[] existing = "leave existing destination untouched"u8.ToArray();
+            File.WriteAllBytes(sourcePath, payload);
+            File.WriteAllBytes(destinationPath, existing);
+
+            LegacyBinaryProfileCopyResult result = LegacyBinaryProfileCopyWriter.WriteNewRawBsiiCopy(
+                sourcePath, destinationPath, payload, preview.PreviewBytes);
+
+            Assert.Equal(LegacyBinaryProfileCopyStatus.DestinationAlreadyExists, result.Status);
+            Assert.Equal(existing, File.ReadAllBytes(destinationPath));
+        }
+        finally
+        {
+            Directory.Delete(directory, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void RawBsiiCopyWriterDoesNotCreateOutputForUnchangedPreview()
+    {
+        byte[] payload = BinaryProfileFixture();
+        LegacyBinaryProfilePreview preview = CreatePreview(payload);
+        string directory = CreateTempDirectory();
+        try
+        {
+            string sourcePath = Path.Combine(directory, "source.sii");
+            string destinationPath = Path.Combine(directory, "edited-copy.bsii-diagnostic");
+            File.WriteAllBytes(sourcePath, payload);
+
+            LegacyBinaryProfileCopyResult result = LegacyBinaryProfileCopyWriter.WriteNewRawBsiiCopy(
+                sourcePath, destinationPath, payload, preview.PreviewBytes);
+
+            Assert.Equal(LegacyBinaryProfileCopyStatus.NoChanges, result.Status);
+            Assert.False(File.Exists(destinationPath));
+        }
+        finally
+        {
+            Directory.Delete(directory, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void RawBsiiCopyWriterRejectsGameSaveExtension()
+    {
+        byte[] payload = BinaryProfileFixture();
+        LegacyBinaryProfilePreview preview = CreatePreview(payload);
+        preview.Apply(preview.Current with { Balance = 99 });
+        string directory = CreateTempDirectory();
+        try
+        {
+            string sourcePath = Path.Combine(directory, "source.sii");
+            string destinationPath = Path.Combine(directory, "game.sii");
+            File.WriteAllBytes(sourcePath, payload);
+
+            LegacyBinaryProfileCopyResult result = LegacyBinaryProfileCopyWriter.WriteNewRawBsiiCopy(
+                sourcePath, destinationPath, payload, preview.PreviewBytes);
+
+            Assert.Equal(LegacyBinaryProfileCopyStatus.UnsafeDestinationExtension, result.Status);
+            Assert.False(File.Exists(destinationPath));
+        }
+        finally
+        {
+            Directory.Delete(directory, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void RawBsiiCopyWriterRejectsChangedStructuralBytesEvenWhenTheyDecodeToTheSameBlockShape()
+    {
+        byte[] original = BinaryProfileFixture(duplicateBankStructure: true);
+        byte[] edited = (byte[])original.Clone();
+        ExperimentalBinaryBlock bank = Assert.Single(ExperimentalBinarySiiReader.Read(original), block => block.Type == "bank");
+        int blockKindOffset = bank.RawFields["money_account"].ByteOffset - sizeof(uint) - 1 - sizeof(ulong);
+        Assert.Equal(1u, BinaryPrimitives.ReadUInt32LittleEndian(original.AsSpan(blockKindOffset, sizeof(uint))));
+        BinaryPrimitives.WriteUInt32LittleEndian(edited.AsSpan(blockKindOffset, sizeof(uint)), 3);
+
+        string directory = CreateTempDirectory();
+        try
+        {
+            string sourcePath = Path.Combine(directory, "source.bsii-diagnostic");
+            string destinationPath = Path.Combine(directory, "edited-copy.bsii-diagnostic");
+            File.WriteAllBytes(sourcePath, original);
+
+            LegacyBinaryProfileCopyResult result = LegacyBinaryProfileCopyWriter.WriteNewRawBsiiCopy(
+                sourcePath, destinationPath, original, edited);
+
+            Assert.Equal(LegacyBinaryProfileCopyStatus.StructureChanged, result.Status);
+            Assert.False(File.Exists(destinationPath));
+        }
+        finally
+        {
+            Directory.Delete(directory, recursive: true);
+        }
+    }
+
     private static LegacyBinaryProfilePreview CreatePreview(byte[] bytes)
     {
         ExperimentalBinaryBlock economy = Assert.Single(
@@ -146,7 +365,8 @@ public sealed class LegacyBinaryProfilePreviewTests
         uint experience = 42,
         uint coachExperienceTypeCode = 0x25,
         uint coachSkillTypeCode = 0x25,
-        long coachExperience = 7)
+        long coachExperience = 7,
+        bool duplicateBankStructure = false)
     {
         using var stream = new MemoryStream();
         using var writer = new BinaryWriter(stream, Encoding.UTF8, leaveOpen: true);
@@ -154,6 +374,8 @@ public sealed class LegacyBinaryProfilePreviewTests
         writer.Write(3u);
 
         Structure(writer, 1, "bank", (0x31, "money_account"), (0x01, "mod_blob"));
+        if (duplicateBankStructure)
+            Structure(writer, 3, "bank", (0x31, "money_account"), (0x01, "mod_blob"));
         writer.Write(1u);
         WriteIdentity(writer, 0x77);
         writer.Write(123456789L);
@@ -217,5 +439,41 @@ public sealed class LegacyBinaryProfilePreviewTests
         byte[] bytes = Encoding.UTF8.GetBytes(value);
         writer.Write((uint)bytes.Length);
         writer.Write(bytes);
+    }
+
+    private static byte[] EncryptScsC(byte[] payload)
+    {
+        using var compressedStream = new MemoryStream();
+        using (var zlib = new ZLibStream(compressedStream, CompressionLevel.Optimal, leaveOpen: true))
+            zlib.Write(payload);
+        byte[] compressed = compressedStream.ToArray();
+        int paddedLength = checked((compressed.Length + 15) / 16 * 16);
+        Array.Resize(ref compressed, paddedLength);
+
+        byte[] iv = Enumerable.Range(0, 16).Select(value => (byte)value).ToArray();
+        byte[] ciphertext;
+        using (Aes aes = Aes.Create())
+        {
+            aes.Key = ScsKey;
+            aes.IV = iv;
+            aes.Mode = CipherMode.CBC;
+            aes.Padding = PaddingMode.None;
+            using ICryptoTransform encryptor = aes.CreateEncryptor();
+            ciphertext = encryptor.TransformFinalBlock(compressed, 0, compressed.Length);
+        }
+
+        byte[] result = new byte[56 + ciphertext.Length];
+        "ScsC"u8.CopyTo(result);
+        iv.CopyTo(result, 36);
+        BinaryPrimitives.WriteUInt32LittleEndian(result.AsSpan(52, sizeof(uint)), (uint)payload.Length);
+        ciphertext.CopyTo(result, 56);
+        return result;
+    }
+
+    private static string CreateTempDirectory()
+    {
+        string directory = Path.Combine(Path.GetTempPath(), "tsse-binary-copy-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(directory);
+        return directory;
     }
 }
