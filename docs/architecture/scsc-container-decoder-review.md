@@ -191,12 +191,15 @@ The synthetic integration cases cover raw BSII and ScsC-wrapped BSII inputs,
 money/XP/Coaches scalar edits, preservation of fixture `mod_blob` fields,
 unchanged source bytes, source-preview mismatch, unchanged candidates,
 unknown-field mutation rejection, disallowed extensions, and existing output
-protection. For ScsC, the result explicitly reports authentication as
-unverified. The writer does not prove complete semantic preservation or that
-the game accepts the text output. It has not been run against the genuine
-profile to create an output, and no in-game test has occurred. Keep this route
-test-only until ScsC integrity, real-copy roundtrips, version coverage, and
-game acceptance are established.
+protection. An opt-in local smoke test also read the user-supplied 448,952-byte
+ScsC backup without writing to it, changed money, XP and one present candidate
+Coaches skill in memory, wrote a separate temporary `.sii` candidate, reparsed
+it, confirmed the source hash was unchanged, and deleted the temporary output.
+For ScsC, the result explicitly reports authentication as unverified. The
+writer does not prove complete semantic preservation or that the game accepts
+the text output; no in-game test has occurred. Keep this route test-only until
+ScsC integrity, full semantic roundtrips, version coverage, and game acceptance
+are established.
 
 Architecture self-review by the implementation agent (not independent): the
 writer is not wired into the desktop or a public editing API; source bytes are
@@ -204,11 +207,11 @@ matched to the preview before and after staging; the binary validator rejects
 structural and unknown-byte mutations; syntax comparison constrains rendered
 field changes; staged text is parsed before a no-overwrite publish. Remaining
 risks are explicit: the ScsC HMAC is not checked, serializer output is not a
-game-semantic roundtrip, and the game has not loaded a generated file. The
-sandboxed `.NET 10` invocation stopped during Windows workload verification.
-Running outside that restriction, the complete `TSSE.NextGen.sln` suite passed
-locally: 631 passed, zero failed on Windows x64, including the new synthetic
-cases. Branch CI run [46153311859](https://github.com/Reina-Kousaka1/TS-SE-Tool/actions/runs/46153311859)
-passed all seven jobs across the configured Windows, Linux, macOS and Fedora
-targets. These results still do not validate conversion of the genuine profile
-or in-game loading.
+game-semantic roundtrip, and the game has not loaded a generated file. With the
+real-copy smoke test explicitly configured, the complete `TSSE.NextGen.sln`
+suite passed locally: 632 passed, zero failed on Windows x64. Without the
+environment variable, 631 passed and that one real-copy test was skipped.
+Branch CI run [46153311859](https://github.com/Reina-Kousaka1/TS-SE-Tool/actions/runs/46153311859)
+passed all seven jobs before the opt-in real-copy test was added; the current
+test change still needs a new branch-CI run. Neither local test run establishes
+in-game loading or Stable readiness.

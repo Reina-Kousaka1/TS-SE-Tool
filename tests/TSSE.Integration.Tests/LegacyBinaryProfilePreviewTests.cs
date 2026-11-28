@@ -1,5 +1,6 @@
 using System.Buffers.Binary;
 using System.IO.Compression;
+using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Text;
 using TSSE.Core.Editing;
@@ -345,6 +346,77 @@ public sealed class LegacyBinaryProfilePreviewTests
         finally
         {
             Directory.Delete(directory, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void RealScsCCopyProducesOnlyATemporaryTextCandidateWhenExplicitlyConfigured()
+    {
+        string? sourcePath = Environment.GetEnvironmentVariable("TSSE_REAL_SAVE_COPY_PATH");
+        if (string.IsNullOrWhiteSpace(sourcePath))
+            Assert.Skip("Set TSSE_REAL_SAVE_COPY_PATH to an explicitly approved save copy to run this read-only-source smoke test.");
+
+        byte[] sourceBytes = File.ReadAllBytes(sourcePath);
+        byte[] sourceHash = SHA256.HashData(sourceBytes);
+        byte[]? payload = null;
+        byte[]? candidate = null;
+        byte[]? outputBytes = null;
+        string? directory = null;
+        try
+        {
+            using (SiiDecodedSave decoded = SiiSaveContainerDecoder.Decode(sourceBytes))
+            {
+                Assert.Equal(SiiPayloadFormat.Binary, decoded.Format);
+                Assert.True(decoded.ContainerAuthenticationUnverified);
+                ReadOnlyMemory<byte> snapshot = decoded.Payload;
+                try { payload = snapshot.ToArray(); }
+                finally
+                {
+                    if (MemoryMarshal.TryGetArray(snapshot, out ArraySegment<byte> segment) && segment.Array is not null)
+                        CryptographicOperations.ZeroMemory(segment.AsSpan());
+                }
+            }
+
+            ExperimentalBinaryBlock economy = Assert.Single(
+                ExperimentalBinarySiiReader.Read(payload!), block => block.Type == "economy");
+            var preview = new LegacyBinaryProfilePreview(payload!, economy.Identifier!);
+            ProfileValues current = preview.Current;
+            long balance = current.Balance == long.MaxValue ? current.Balance - 1 : current.Balance + 1;
+            uint experience = current.Experience == uint.MaxValue - 1 ? current.Experience - 1 : current.Experience + 1;
+            preview.Apply(current with { Balance = balance, Experience = experience });
+            IReadOnlyDictionary<string, byte> skills = preview.CoachSkills;
+            Assert.NotEmpty(skills);
+            string? skill = skills.Keys.OrderBy(name => name, StringComparer.Ordinal).FirstOrDefault();
+            if (skill is not null)
+            {
+                byte rank = skills[skill];
+                preview.SetCoachSkill(skill, rank == LegacyCoachSkillCatalog.MaximumRank ? (byte)(rank - 1) : (byte)(rank + 1));
+            }
+            candidate = preview.PreviewBytes;
+
+            directory = CreateTempDirectory();
+            string destinationPath = Path.Combine(directory, "candidate.sii");
+            LegacyBinaryTextSaveCopyResult result = LegacyBinaryTextSaveCopyWriter.WriteNewCopy(
+                sourcePath, destinationPath, payload!, candidate);
+
+            Assert.Equal(LegacyBinaryTextSaveCopyStatus.Success, result.Status);
+            Assert.True(result.SourceContainerAuthenticationUnverified);
+            Assert.False(result.GameLoadCompatibilityVerified);
+            Assert.Equal(sourceHash, SHA256.HashData(File.ReadAllBytes(sourcePath)));
+            outputBytes = File.ReadAllBytes(destinationPath);
+            SiiEncodedText output = SiiEncodedText.Parse(outputBytes);
+            Assert.Empty(output.Syntax.OpaqueLines);
+            Assert.Equal("SiiNunit", output.Syntax.Blocks[0].Type);
+        }
+        finally
+        {
+            if (directory is not null && Directory.Exists(directory))
+                Directory.Delete(directory, recursive: true);
+            CryptographicOperations.ZeroMemory(sourceBytes);
+            CryptographicOperations.ZeroMemory(sourceHash);
+            if (payload is not null) CryptographicOperations.ZeroMemory(payload);
+            if (candidate is not null) CryptographicOperations.ZeroMemory(candidate);
+            if (outputBytes is not null) CryptographicOperations.ZeroMemory(outputBytes);
         }
     }
 
