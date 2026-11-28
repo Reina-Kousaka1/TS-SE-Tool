@@ -188,7 +188,7 @@ internal static class LegacyBinaryProfileCopyWriter
         }
     }
 
-    private static LegacyBinaryProfileCopyStatus? ValidateEditedPayload(byte[] original, byte[] edited)
+    internal static LegacyBinaryProfileCopyStatus? ValidateEditedPayload(byte[] original, byte[] edited)
     {
         if (original.AsSpan().SequenceEqual(edited))
             return LegacyBinaryProfileCopyStatus.NoChanges;

@@ -173,3 +173,40 @@ failed; Windows x64/ARM64, Linux x64/ARM64, macOS x64 and Fedora RPM x64/ARM64
 also completed successfully. This validates the synthetic diagnostic writer
 tests and the existing platform/package checks, not a real-save export or an
 in-game load.
+
+## Internal BSII-to-text candidate writer
+
+An additional writer is internal to `TSSE.GameAdapters` and is reachable from
+the integration-test assembly through the existing `InternalsVisibleTo` rule;
+there is no application or desktop call site. Given an explicitly supplied
+binary preview, it decodes the source file again, requires its payload to match
+the supplied original, applies the existing BSII byte-span allowlist, converts
+both original and edited payloads through the experimental BSII-to-SII text
+serializer, and rejects any syntax difference outside the approved money, XP,
+or existing Coaches skill fields. It stages a new `.sii` file beside the
+chosen destination, flushes and reparses it, re-reads the source, and publishes
+with a no-overwrite move. It never serializes a new BSII or ScsC container.
+
+The synthetic integration cases cover raw BSII and ScsC-wrapped BSII inputs,
+money/XP/Coaches scalar edits, preservation of fixture `mod_blob` fields,
+unchanged source bytes, source-preview mismatch, unchanged candidates,
+unknown-field mutation rejection, disallowed extensions, and existing output
+protection. For ScsC, the result explicitly reports authentication as
+unverified. The writer does not prove complete semantic preservation or that
+the game accepts the text output. It has not been run against the genuine
+profile to create an output, and no in-game test has occurred. Keep this route
+test-only until ScsC integrity, real-copy roundtrips, version coverage, and
+game acceptance are established.
+
+Architecture self-review by the implementation agent (not independent): the
+writer is not wired into the desktop or a public editing API; source bytes are
+matched to the preview before and after staging; the binary validator rejects
+structural and unknown-byte mutations; syntax comparison constrains rendered
+field changes; staged text is parsed before a no-overwrite publish. Remaining
+risks are explicit: the ScsC HMAC is not checked, serializer output is not a
+game-semantic roundtrip, and the game has not loaded a generated file. The
+sandboxed `.NET 10` invocation stopped during Windows workload verification.
+Running outside that restriction, the complete `TSSE.NextGen.sln` suite passed
+locally: 631 passed, zero failed on Windows x64, including the new synthetic
+cases. Branch CI is still required to validate the pushed commit across its
+supported matrix.
