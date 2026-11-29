@@ -1,3 +1,4 @@
+using System.Security.Cryptography;
 using TSSE.GameAdapters.Editing;
 using TSSE.Savegames.Syntax;
 using Xunit;
@@ -32,6 +33,59 @@ public sealed class LegacyCoachJobInspectorTests
         Assert.Contains(passenger.Source!.Fields, field => field.Name == "unknown_passenger_field");
         Assert.Contains(job.Source.Fields, field => field.Name == "future_coach_field" && field.Value == "preserved");
         Assert.Equal(original, document.ToText());
+    }
+
+    [Fact]
+    public void UserSuppliedTextCopyRoundTripsObservedCoachJobReferencesWithoutChangingSource()
+    {
+        string? sourcePath = Environment.GetEnvironmentVariable("TSSE_REAL_COACH_TEXT_COPY_PATH");
+        if (string.IsNullOrWhiteSpace(sourcePath))
+            Assert.Skip("Set TSSE_REAL_COACH_TEXT_COPY_PATH to an explicitly approved text save copy to run this read-only-source smoke test.");
+
+        byte[] sourceBytes = File.ReadAllBytes(sourcePath);
+        byte[] sourceHash = SHA256.HashData(sourceBytes);
+        try
+        {
+            SiiEncodedText encoded = SiiEncodedText.Parse(sourceBytes);
+            Assert.Equal(sourceBytes, encoded.ToBytes());
+
+            LegacyCoachJobInspection inspection = new LegacyCoachJobInspector(encoded.Syntax, playerId: null).Snapshot;
+            LegacyCoachJobSnapshot[] jobsWithReferences = inspection.Jobs
+                .Where(job => job.Stages is not null || job.Passengers is not null)
+                .ToArray();
+            Assert.NotEmpty(jobsWithReferences);
+            Assert.Contains(jobsWithReferences, job =>
+                job.Stages is { Count: > 0 } && job.Passengers is { Count: > 0 });
+
+            LegacyCoachJobStageSnapshot[] stages = jobsWithReferences
+                .SelectMany(job => job.Stages ?? Array.Empty<LegacyCoachJobStageSnapshot>())
+                .ToArray();
+            LegacyCoachPassengerSnapshot[] passengers = jobsWithReferences
+                .SelectMany(job => job.Passengers ?? Array.Empty<LegacyCoachPassengerSnapshot>())
+                .ToArray();
+
+            Assert.NotEmpty(stages);
+            Assert.All(stages, stage =>
+            {
+                Assert.Equal(LegacyCoachReferenceState.Resolved, stage.Reference.State);
+                Assert.Equal("player_bus_job_stage", stage.Reference.ResolvedType);
+                Assert.NotNull(stage.Source);
+            });
+            Assert.NotEmpty(passengers);
+            Assert.All(passengers, passenger =>
+            {
+                Assert.Equal(LegacyCoachReferenceState.Resolved, passenger.Reference.State);
+                Assert.Equal("player_bus_passenger", passenger.Reference.ResolvedType);
+                Assert.NotNull(passenger.Source);
+            });
+
+            Assert.Equal(sourceHash, SHA256.HashData(File.ReadAllBytes(sourcePath)));
+        }
+        finally
+        {
+            CryptographicOperations.ZeroMemory(sourceBytes);
+            CryptographicOperations.ZeroMemory(sourceHash);
+        }
     }
 
     [Fact]

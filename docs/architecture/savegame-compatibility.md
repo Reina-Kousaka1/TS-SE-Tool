@@ -80,10 +80,20 @@ test passed all 293 tests against that backup; its only file output was a
 temporary plain-text candidate that was removed after parsing. The source file
 was hash-checked and never written.
 
-The complete local .NET 10 solution passed 632/632 tests with an explicitly
-provided ScsC copy. GitHub Actions run
+An opt-in read-only integration test now covers the provided 6,571,174-byte
+plain-text Coaches save. It requires an exact byte roundtrip, a job with
+non-empty stage and passenger arrays, resolved references to the observed
+stage/passenger block types, and an unchanged source hash. Its targeted run
+passed; the test interprets no route, passenger, payment, or progression fields.
+
+The complete local .NET 10 solution passed 633/633 tests with both explicitly
+provided ScsC and text copies; neither test was skipped. GitHub Actions run
 [46213475805](https://github.com/Reina-Kousaka1/TS-SE-Tool/actions/runs/46213475805)
 passed all seven matrix jobs on commit `90743c353edf58f798e84d855bb95ce5b8b50230`.
+The subsequent run
+[46214163726](https://github.com/Reina-Kousaka1/TS-SE-Tool/actions/runs/46214163726)
+also passed all seven jobs on commit `e03f7675fb2a781d01efe628ca3dcab6f78707ad`;
+that run preceded the new Coach reference test, which still needs its matrix run.
 The private real-save path is unavailable to CI, so the opt-in real-copy test is
 not exercised by those hosted jobs. These results still do not verify the
 ScsC HMAC, ScsC reconstruction, or acceptance by ETS2; productive writing
