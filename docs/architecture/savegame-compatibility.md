@@ -91,11 +91,11 @@ provided ScsC and text copies; neither test was skipped. GitHub Actions run
 [46213475805](https://github.com/Reina-Kousaka1/TS-SE-Tool/actions/runs/46213475805)
 passed all seven matrix jobs on commit `90743c353edf58f798e84d855bb95ce5b8b50230`.
 The subsequent run
-[46214163726](https://github.com/Reina-Kousaka1/TS-SE-Tool/actions/runs/46214163726)
-also passed all seven jobs on commit `e03f7675fb2a781d01efe628ca3dcab6f78707ad`;
-that run preceded the new Coach reference test, which still needs its matrix run.
-The private real-save path is unavailable to CI, so the opt-in real-copy test is
-not exercised by those hosted jobs. These results still do not verify the
+[46214644001](https://github.com/Reina-Kousaka1/TS-SE-Tool/actions/runs/46214644001)
+passed all seven jobs on commit `350b6c0ab6fde24c0bf90147b53846a30a952a6e`,
+including the new Coach reference test. The private real-save paths are
+unavailable to CI, so both opt-in real-copy tests are skipped by those hosted
+jobs. These results still do not verify the
 ScsC HMAC, ScsC reconstruction, or acceptance by ETS2; productive writing
 remains disabled.
 
