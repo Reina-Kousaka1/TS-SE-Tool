@@ -69,6 +69,26 @@ syntax, the temporary copy was removed, and the source hash remained unchanged.
 This does not show that the game accepts the copy. ScsC/BSII serialization and
 in-game load testing are still unimplemented.
 
+## Follow-up validation (2026-11-29)
+
+The user-authorized 448,952-byte ScsC backup was rechecked with the aggregate
+fixture inspector. It reported six existing candidate Coach skill fields,
+successful in-memory edits and exact undo/redo restoration for money, XP, and a
+present skill, stable source bytes, unverified container authentication, no
+game-compatibility claim, and disabled save writing. The opt-in integration
+test passed all 293 tests against that backup; its only file output was a
+temporary plain-text candidate that was removed after parsing. The source file
+was hash-checked and never written.
+
+The complete local .NET 10 solution passed 632/632 tests with an explicitly
+provided ScsC copy. GitHub Actions run
+[46213475805](https://github.com/Reina-Kousaka1/TS-SE-Tool/actions/runs/46213475805)
+passed all seven matrix jobs on commit `90743c353edf58f798e84d855bb95ce5b8b50230`.
+The private real-save path is unavailable to CI, so the opt-in real-copy test is
+not exercised by those hosted jobs. These results still do not verify the
+ScsC HMAC, ScsC reconstruction, or acceptance by ETS2; productive writing
+remains disabled.
+
 Architecture self-review (not independent): field edits target only an already
 present, unique economy/bank scalar and are re-parsed through the bounded BSII
 reader; Coaches UInt32 fields retain their type and nil sentinel. Coach skill
