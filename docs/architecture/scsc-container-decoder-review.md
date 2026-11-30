@@ -287,4 +287,32 @@ test assertion that expected the historical-bound explanation in the status
 label. The UI intentionally places that explanation in the disabled value
 field and reports editability separately; the assertion now checks both
 visible strings. This is an implementation-agent self-review, not an
-independent review. The next matrix result is still required.
+independent review.
+
+The latest CI run [46439881542](https://github.com/Reina-Kousaka1/TS-SE-Tool/actions/runs/46439881542)
+used commit `efb8b24bd60fdb26695d0ec2e7ab378d48ec6f43` on the existing feature
+branch and passed all seven jobs. Its self-contained Windows x64 fixture
+inspector was then verified against the explicitly supplied ScsC test copy.
+The tool changed money/XP/Coaches XP and one of six present candidate Coaches
+skill fields only in memory, restored each exact payload with undo/redo, and
+confirmed the source bytes stayed stable. It explicitly reported unverified
+container authentication, no game compatibility, and save writing disabled.
+
+## ScsC authentication research update (2026-11-30)
+
+The consulted [`scs_tools` format notes](https://github.com/Wilps93/scs_tools/blob/main/FORMAT.md#92-scsc)
+describe the 32-byte ScsC HMAC field but state that its derivation is
+undocumented and that the reference readers do not verify it. The historical
+[`SII_Decrypt` implementation](https://raw.githubusercontent.com/TheLazyTomcat/SII_Decrypt/master/Source/SII_Decrypt_Decryptor.pas)
+declares that header field and decrypts with the published AES key, but its
+decrypt path does not calculate or verify an HMAC. No authenticated writer or
+vendor specification was found in the inspected sources. Reusing a guessed
+HMAC formula would not meet the requested authentication guarantee, so no
+ScsC writer was added and product save writing remains disabled.
+
+Architecture self-review by the implementation agent (not independent): the
+real-copy preview evidence is read-only at the filesystem boundary, while
+mutations stay in disposable in-memory payloads. No Architect tool was
+available. Actual HMAC verification, a validated BSII serializer, recovery,
+semantic roundtrip evidence, and successful in-game loading are still absent;
+Phase 2 and this goal remain incomplete.

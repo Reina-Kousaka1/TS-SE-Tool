@@ -26,6 +26,23 @@ and repeated exact field names within each block. Indexed names are compared
 literally. These are diagnostic hints, not schema validation; unclassified
 syntax can make the counts incomplete. Counts are unavailable when parsing fails.
 
+## Latest binary profile preview verification (2026-11-30)
+
+The self-contained Windows x64 fixture inspector from CI run
+[46439881542](https://github.com/Reina-Kousaka1/TS-SE-Tool/actions/runs/46439881542)
+was verified to come from branch `feature/next-gen-foundation-2026-11-25`,
+commit `efb8b24bd60fdb26695d0ec2e7ab378d48ec6f43`. It read the explicitly
+supplied ScsC test copy and exercised money, XP, Coaches XP, and six already
+present candidate Coaches skill fields entirely in memory. The skill edit and
+profile scalar edits each passed exact payload undo/redo checks; the source
+bytes stayed stable. The inspector produced no save candidate and reports
+`ContainerAuthenticationUnverified: true`,
+`GameCompatibilityEstablished: false`, and `SaveWritingEnabled: false`.
+
+This confirms the binary preview operations on this one copy only. It does not
+confirm Coaches field semantics, ScsC HMAC authentication, a BSII/ScsC writer,
+recovery, or in-game compatibility.
+
 ## User-supplied sample validation (2026-11-28)
 
 The following explicit files were read only. Paths, profile identifiers, values,
