@@ -15,7 +15,7 @@ This document records evidence for the current Phase 2 savegame foundation. It d
 | Block identifiers | Empty syntactic identifiers are rejected; non-empty identifiers remain raw text without game-specific grammar or reference validation. | Synthetic empty-identifier failure case; no genuine game identifiers. | **Basic syntax check confirmed; game identifier compatibility unsupported.** |
 | Nested structures | Generic brace nesting, depth limits, and parent start locations are represented. No game-specific nesting rules are inferred. | Synthetic nested and same-line blocks. | **Generic syntax behavior confirmed synthetically.** |
 | Vehicle / accessory references | A read-only inspector resolves an explicitly selected legacy-shaped synthetic array and reports missing, ambiguous and unknown targets; it does not infer categories or validate game semantics. Duplicate values are retained. | Synthetic array and reference tests. | **Synthetic inspection only; real reference validation unsupported.** |
-| Profiles | No profile discovery or profile hierarchy reader is active. | Repository source and UI gates; no profile fixtures. | **Not tested; disabled.** |
+| Profiles | No profile discovery or hierarchy reader is active. Compatibility Lab can load one explicitly selected, unwrapped text-SII profile into a memory-only edit preview after requiring a unique economy and bank reference. | Synthetic view-model coverage and an opt-in test against the user-supplied plain-text copy; ScsC is rejected for editing. | **Explicit text-profile preview confirmed; discovery and game compatibility unsupported.** |
 | Money and XP editing | `LegacyProfilePreview` and `LegacyBinaryProfilePreview` follow the existing economy-to-bank reference and edit only observed money, XP, and optional Coaches XP scalars in memory. Binary previews support observed signed Int32 and unsigned UInt32 Coaches XP representations. Plain-text previews can export a validated SII copy to a new path. An internal integration-test-only route can convert a supplied raw BSII or ScsC-wrapped BSII source to a new plain-text `.sii` candidate after allowlist, syntax-difference, staging, and source-stability checks. It does not reconstruct ScsC or establish that the game accepts the result. There is no profile discovery or application/UI export route for binary sources. | Synthetic tests cover raw BSII and ScsC-wrapped BSII sources, changed money/XP/Coaches scalars, unknown-field preservation/rejection, no-op and source-mismatch rejection, and destination protection. An opt-in local test read the user-supplied 448,952-byte ScsC backup, changed money, XP, and one present candidate Coaches skill in memory, wrote a separate temporary text candidate, reparsed it, confirmed the source hash unchanged, and deleted the temporary output. The original path was never written. | **One real ScsC-to-text candidate smoke test passed; HMAC authentication, full semantic preservation, app/UI export, and game acceptance remain unverified.** |
 | Trucks and trailers | No game-specific vehicle or trailer save models are implemented. | Repository model inventory; no real fixtures. | **Not tested; unsupported.** |
 | Coaches DLC | In-memory previews support existing historical `economy.bus_experience_points` values and candidate coach-skill fields; missing fields are never added. BSII coach XP and candidate skills accept the observed UInt32 type while preserving that type, and edits/reset are undoable. Candidate ranks remain limited to 0–3 based on a community schema reference, not an official SCS schema. A read-only inspector models observed job, stage and passenger references and retains each raw source block; it assigns no semantics to their fields and permits no edits. | A hash-verified preview run on the genuine binary sample found six existing candidate skill fields and verified edit/undo/redo of one of them, without file writes. Two text autosaves provide raw job/stage/passenger reference evidence. | **One existing skill's preview edit is confirmed in memory; Coaches field semantics, skill cap, job editing, other versions, file export, and in-game behavior remain unverified.** |
@@ -115,6 +115,33 @@ Large text previews remain under an 8 Mi-character ceiling, with history states
 reduced by document size. The local previews and unchanged file hashes are
 evidence only; container authentication, save reconstruction, and game loading
 remain outstanding.
+
+## Selected-profile UI preview (2026-11-30)
+
+Compatibility Lab now exposes an in-memory editor after an explicit manual file
+selection, but only if the file is already unwrapped text SII and its historical
+profile/economy/bank mapping is unique. It previews money, XP, optional
+historical Coach XP, and only already-present candidate Coach skill fields that
+fit the legacy preview range. Values can be changed, undone, redone, and the
+preview reference cleared. No path is retained, and this UI provides no save or
+export operation. Clearing drops the preview references; .NET strings cannot
+be securely zeroed, so this is not a secure-memory-erasure guarantee.
+
+The real-copy desktop tests ran against the user-authorized ScsC backup and
+plain-text Coach autosave. The ScsC copy was rejected for editing because its
+HMAC remains unauthenticated; its source hash stayed unchanged. The text copy
+opened a profile preview and was cleared; its source hash stayed unchanged.
+The full local .NET 10 solution passed 638/638 tests with both real-copy tests
+enabled (zero skips). These checks validate the UI gate and memory-only behavior
+only. They do not validate Coaches rank semantics, saved output, or game load.
+
+Architecture self-review (not independent): this UI entry point rejects ScsC,
+3nK and binary inputs, then relies on the existing bounded syntax parser,
+unique-profile checks, and `LegacyProfilePreview` field allowlist. It exposes
+no write API, and tests cover source-hash stability plus undo/clear behavior.
+The selected text and in-memory edit schemas are still legacy-shaped and
+unverified for current ETS2; real in-game compatibility, ScsC HMAC derivation,
+container reconstruction, and authenticated output remain blockers.
 
 ## Roundtrip guarantees
 

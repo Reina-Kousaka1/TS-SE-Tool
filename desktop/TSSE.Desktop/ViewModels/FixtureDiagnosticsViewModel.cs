@@ -24,6 +24,7 @@ public sealed class FixtureDiagnosticsViewModel : ObservableObject
         _selected = Examples[0];
         _report = Inspect(_selected.Key);
         _importResult = _text.Get("fixture.import.none");
+        ProfilePreview = new SelectedProfileEditPreviewViewModel(_text);
     }
 
     public string Heading => _text.Get("fixture.heading");
@@ -32,12 +33,14 @@ public sealed class FixtureDiagnosticsViewModel : ObservableObject
     public string ImportResult => _importResult;
     public string SelectionLabel => _text.Get("fixture.selection");
     public IReadOnlyList<FixtureDiagnosticsExample> Examples { get; }
+    public SelectedProfileEditPreviewViewModel ProfilePreview { get; }
     public FixtureDiagnosticsExample Selected
     {
         get => _selected;
         set
         {
             if (value is null || !Examples.Contains(value) || value == _selected) return;
+            ProfilePreview.Clear();
             _selected = value;
             _report = Inspect(value.Key);
             OnPropertyChanged();
@@ -106,9 +109,11 @@ public sealed class FixtureDiagnosticsViewModel : ObservableObject
     /// <summary>Reports format decoding for bytes explicitly selected by the user. Never writes or retains input bytes.</summary>
     public void InspectSelectedBytes(ReadOnlySpan<byte> bytes)
     {
+        ProfilePreview.Clear();
         try
         {
             using SiiDecodedSave decoded = SiiSaveContainerDecoder.Decode(bytes);
+            ProfilePreview.Load(decoded);
             string format = _text.Get("fixture.import.format." + decoded.Format);
             int blocks = decoded.TextDocument?.Blocks.Count ?? decoded.BinaryBlocks?.Count ?? 0;
             string container = decoded.ContainerAuthenticationUnverified
@@ -148,20 +153,32 @@ public sealed class FixtureDiagnosticsViewModel : ObservableObject
         }
         catch (SiiSaveContainerException ex)
         {
+            ProfilePreview.ReportUnavailable();
             SetImportResult(_text.Format("fixture.import.failure", _text.Get("fixture.import.error." + ex.Error)));
         }
         catch (ExperimentalBinarySiiException)
         {
+            ProfilePreview.ReportUnavailable();
             SetImportResult(_text.Format("fixture.import.failure", _text.Get("fixture.import.error.UnsupportedPayload")));
         }
         catch (Exception ex) when (ex is InvalidDataException or SiiSyntaxException or ArgumentException)
         {
+            ProfilePreview.ReportUnavailable();
             SetImportResult(_text.Get("fixture.import.failure.generic"));
         }
     }
 
-    public void ReportImportReadFailure() => SetImportResult(_text.Get("fixture.import.readFailure"));
-    public void ReportImportTooLarge() => SetImportResult(_text.Get("fixture.import.tooLarge"));
+    public void ReportImportReadFailure()
+    {
+        ProfilePreview.ReportUnavailable();
+        SetImportResult(_text.Get("fixture.import.readFailure"));
+    }
+
+    public void ReportImportTooLarge()
+    {
+        ProfilePreview.ReportUnavailable();
+        SetImportResult(_text.Get("fixture.import.tooLarge"));
+    }
 
     private void SetImportResult(string result)
     {

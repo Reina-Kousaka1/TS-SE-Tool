@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Security.Cryptography;
 using System.Text;
 using TSSE.Desktop.Services;
 using TSSE.Desktop.ViewModels;
@@ -112,6 +113,121 @@ public sealed class FixtureDiagnosticsViewModelTests
 
         Assert.Contains("2 candidate skill fields (long_duty=2, ecodriving=3)", viewModel.ImportResult, StringComparison.Ordinal);
         Assert.Contains("DLC compatibility unverified", viewModel.ImportResult, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void SelectedPlainTextProfileCanOnlyBeEditedInMemoryAndCleared()
+    {
+        var viewModel = new FixtureDiagnosticsViewModel(new UiTextCatalog(CultureInfo.GetCultureInfo("en")));
+        byte[] bytes = "SiiNunit\n{\n economy : e {\n  bank: b\n  experience_points: 500\n  bus_experience_points: 200\n  long_duty: 1\n  unknown_coach_field: preserve-me\n }\n bank : b {\n  money_account: 987654\n }\n}\n"u8.ToArray();
+        byte[] originalHash = SHA256.HashData(bytes);
+
+        viewModel.InspectSelectedBytes(bytes);
+        SelectedProfileEditPreviewViewModel preview = viewModel.ProfilePreview;
+
+        Assert.True(preview.HasInspection);
+        Assert.True(preview.IsEditable);
+        Assert.Equal("987654", preview.BalanceInput);
+        Assert.Equal("500", preview.ExperienceInput);
+        Assert.Equal("200", preview.CoachExperienceInput);
+        CoachSkillEditPreviewViewModel skill = Assert.Single(preview.CoachSkills);
+        Assert.Equal("long_duty", skill.FieldName);
+        Assert.True(skill.IsEditable);
+
+        preview.BalanceInput = "-2000";
+        preview.ActionCommand.Execute("balance");
+        skill.ValueInput = "3";
+        skill.ActionCommand.Execute("apply");
+
+        Assert.True(preview.IsDirty);
+        Assert.Contains("money_account: 987654 → -2000", preview.ChangeSummary, StringComparison.Ordinal);
+        Assert.Contains("long_duty: 1 → 3", preview.ChangeSummary, StringComparison.Ordinal);
+        Assert.Equal(originalHash, SHA256.HashData(bytes));
+
+        preview.ActionCommand.Execute("undo");
+        preview.ActionCommand.Execute("undo");
+        Assert.False(preview.IsDirty);
+        Assert.Equal("987654", preview.BalanceInput);
+        Assert.Equal("1", skill.ValueInput);
+
+        preview.ActionCommand.Execute("clear");
+        Assert.False(preview.HasInspection);
+        Assert.False(preview.IsEditable);
+        Assert.Empty(preview.CoachSkills);
+        Assert.Equal(string.Empty, preview.BalanceInput);
+    }
+
+    [Fact]
+    public void SelectedCoachSkillOutsideLegacyPreviewBoundIsVisibleButNotEditable()
+    {
+        var viewModel = new FixtureDiagnosticsViewModel(new UiTextCatalog(CultureInfo.GetCultureInfo("en")));
+        byte[] bytes = "SiiNunit\n{\n economy : e {\n  bank: b\n  experience_points: 500\n  long_duty: 4\n }\n bank : b {\n  money_account: 9\n }\n}\n"u8.ToArray();
+
+        viewModel.InspectSelectedBytes(bytes);
+
+        CoachSkillEditPreviewViewModel skill = Assert.Single(viewModel.ProfilePreview.CoachSkills);
+        Assert.False(skill.IsEditable);
+        Assert.Contains("outside the legacy preview bound", skill.Status, StringComparison.Ordinal);
+        Assert.False(viewModel.ProfilePreview.IsDirty);
+    }
+
+    [Fact]
+    public void UserSuppliedScsCCopyIsNeverOpenedForEditing()
+    {
+        string? sourcePath = Environment.GetEnvironmentVariable("TSSE_REAL_SAVE_COPY_PATH");
+        if (string.IsNullOrWhiteSpace(sourcePath))
+            Assert.Skip("Set TSSE_REAL_SAVE_COPY_PATH to an explicitly approved ScsC save copy to verify the authentication edit gate.");
+
+        byte[] source = File.ReadAllBytes(sourcePath);
+        byte[] sourceHash = SHA256.HashData(source);
+        try
+        {
+            var viewModel = new FixtureDiagnosticsViewModel(new UiTextCatalog(CultureInfo.GetCultureInfo("en")));
+
+            viewModel.InspectSelectedBytes(source);
+
+            Assert.True(viewModel.ProfilePreview.HasInspection);
+            Assert.False(viewModel.ProfilePreview.IsEditable);
+            Assert.Contains("ScsC authentication is unverified", viewModel.ProfilePreview.Status, StringComparison.Ordinal);
+            Assert.Equal(sourceHash, SHA256.HashData(File.ReadAllBytes(sourcePath)));
+        }
+        finally
+        {
+            CryptographicOperations.ZeroMemory(source);
+            CryptographicOperations.ZeroMemory(sourceHash);
+        }
+    }
+
+    [Fact]
+    public void UserSuppliedTextCoachCopyOpensOnlyAnInMemoryProfilePreview()
+    {
+        string? sourcePath = Environment.GetEnvironmentVariable("TSSE_REAL_COACH_TEXT_COPY_PATH");
+        if (string.IsNullOrWhiteSpace(sourcePath))
+            Assert.Skip("Set TSSE_REAL_COACH_TEXT_COPY_PATH to an explicitly approved plain-text save copy to run this read-only-source UI smoke test.");
+
+        byte[] source = File.ReadAllBytes(sourcePath);
+        byte[] sourceHash = SHA256.HashData(source);
+        var viewModel = new FixtureDiagnosticsViewModel(new UiTextCatalog(CultureInfo.GetCultureInfo("en")));
+        try
+        {
+            viewModel.InspectSelectedBytes(source);
+
+            Assert.True(viewModel.ProfilePreview.HasInspection);
+            Assert.True(viewModel.ProfilePreview.IsEditable);
+            Assert.Contains("unique legacy-shaped text profile was loaded", viewModel.ProfilePreview.Status, StringComparison.Ordinal);
+            Assert.NotEmpty(viewModel.ProfilePreview.CoachSkills);
+            Assert.Equal(sourceHash, SHA256.HashData(File.ReadAllBytes(sourcePath)));
+
+            viewModel.ProfilePreview.Clear();
+            Assert.False(viewModel.ProfilePreview.IsEditable);
+            Assert.Equal(sourceHash, SHA256.HashData(File.ReadAllBytes(sourcePath)));
+        }
+        finally
+        {
+            viewModel.ProfilePreview.Clear();
+            CryptographicOperations.ZeroMemory(source);
+            CryptographicOperations.ZeroMemory(sourceHash);
+        }
     }
 
     [Fact]

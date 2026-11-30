@@ -23,6 +23,52 @@
           <TextBlock Text="{Binding Description}" TextWrapping="Wrap" />
           <Button Content="{Binding ImportLabel}" Click="OnInspectSaveClick" HorizontalAlignment="Left" />
           <TextBlock Text="{Binding ImportResult}" TextWrapping="Wrap" AutomationProperties.Name="{Binding ImportResult}" />
+          <Border IsVisible="{Binding ProfilePreview.HasInspection}" Background="{DynamicResource SurfaceBrush}"
+                  BorderBrush="{DynamicResource DividerBrush}" BorderThickness="1" CornerRadius="12" Padding="14">
+            <StackPanel DataContext="{Binding ProfilePreview}" Spacing="8">
+              <TextBlock Text="{Binding Heading}" FontWeight="SemiBold" />
+              <TextBlock Text="{Binding Description}" TextWrapping="Wrap" />
+              <TextBlock Text="{Binding Status}" TextWrapping="Wrap" AutomationProperties.Name="{Binding Status}" />
+              <StackPanel IsVisible="{Binding IsEditable}" Spacing="8">
+                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                  <StackPanel><TextBlock Text="{Binding BalanceLabel}" /><TextBox Text="{Binding BalanceInput, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" /></StackPanel>
+                  <Button Grid.Column="1" Content="{Binding ApplyLabel}" Command="{Binding ActionCommand}" CommandParameter="balance" VerticalAlignment="Bottom" />
+                </Grid>
+                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                  <StackPanel><TextBlock Text="{Binding ExperienceLabel}" /><TextBox Text="{Binding ExperienceInput, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" /></StackPanel>
+                  <Button Grid.Column="1" Content="{Binding ApplyLabel}" Command="{Binding ActionCommand}" CommandParameter="experience" VerticalAlignment="Bottom" />
+                </Grid>
+                <Grid IsVisible="{Binding HasCoachExperience}" ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                  <StackPanel><TextBlock Text="{Binding CoachExperienceLabel}" /><TextBox Text="{Binding CoachExperienceInput, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" /></StackPanel>
+                  <Button Grid.Column="1" Content="{Binding ApplyLabel}" Command="{Binding ActionCommand}" CommandParameter="coach-experience" VerticalAlignment="Bottom" />
+                </Grid>
+                <StackPanel IsVisible="{Binding HasCoachSkills}" Spacing="6">
+                  <TextBlock Text="{Binding CoachSkillsLabel}" FontWeight="SemiBold" />
+                  <TextBlock Text="{Binding CoachSkillsNote}" TextWrapping="Wrap" />
+                  <ItemsControl ItemsSource="{Binding CoachSkills}">
+                    <ItemsControl.ItemTemplate>
+                      <DataTemplate>
+                        <Grid ColumnDefinitions="*,*,Auto" ColumnSpacing="8" Margin="0,2">
+                          <StackPanel><TextBlock Text="{Binding FieldName}" /><TextBox Text="{Binding ValueInput, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" IsEnabled="{Binding IsEditable}" /></StackPanel>
+                          <TextBlock Grid.Column="1" Text="{Binding Status}" VerticalAlignment="Center" TextWrapping="Wrap" />
+                          <Button Grid.Column="2" Content="{Binding ApplyLabel}" Command="{Binding ActionCommand}" CommandParameter="apply" IsEnabled="{Binding IsEditable}" VerticalAlignment="Bottom" />
+                        </Grid>
+                      </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                  </ItemsControl>
+                </StackPanel>
+                <TextBlock IsVisible="{Binding IsNoCoachSkills}" Text="{Binding NoCoachSkills}" TextWrapping="Wrap" />
+                <StackPanel Orientation="Horizontal" Spacing="8">
+                  <Button Content="{Binding UndoLabel}" Command="{Binding ActionCommand}" CommandParameter="undo" IsEnabled="{Binding CanUndo}" />
+                  <Button Content="{Binding RedoLabel}" Command="{Binding ActionCommand}" CommandParameter="redo" IsEnabled="{Binding CanRedo}" />
+                  <Button Content="{Binding ClearLabel}" Command="{Binding ActionCommand}" CommandParameter="clear" />
+                </StackPanel>
+                <TextBlock Text="{Binding Message}" TextWrapping="Wrap" />
+                <TextBlock Text="{Binding ChangesLabel}" FontWeight="SemiBold" />
+                <TextBlock Text="{Binding ChangeSummary}" TextWrapping="Wrap" />
+              </StackPanel>
+            </StackPanel>
+          </Border>
           <ComboBox ItemsSource="{Binding Examples}" SelectedItem="{Binding Selected, Mode=TwoWay}" AutomationProperties.Name="{Binding SelectionLabel}">
             <ComboBox.ItemTemplate><DataTemplate><TextBlock Text="{Binding Label}" /></DataTemplate></ComboBox.ItemTemplate>
           </ComboBox>
