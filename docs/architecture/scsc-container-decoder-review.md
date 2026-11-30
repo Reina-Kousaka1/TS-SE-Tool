@@ -197,9 +197,10 @@ Coaches skill in memory, wrote a separate temporary `.sii` candidate, reparsed
 it, confirmed the source hash was unchanged, and deleted the temporary output.
 For ScsC, the result explicitly reports authentication as unverified. The
 writer does not prove complete semantic preservation or that the game accepts
-the text output; no in-game test has occurred. Keep this route test-only until
-ScsC integrity, full semantic roundtrips, version coverage, and game acceptance
-are established.
+the text output. The isolated launch noted below selected a cloned profile but
+never loaded the candidate, so game compatibility remains unverified. Keep
+this route test-only until ScsC integrity, full semantic roundtrips, version
+coverage, and game acceptance are established.
 
 Architecture self-review by the implementation agent (not independent): the
 writer is not wired into the desktop or a public editing API; source bytes are
@@ -215,3 +216,47 @@ Branch CI run [46154603968](https://github.com/Reina-Kousaka1/TS-SE-Tool/actions
 passed all seven jobs for the opt-in test change; CI skipped the real-copy case
 because no user save path is configured. Neither local test run establishes
 in-game loading or Stable readiness.
+
+## User-supplied save-copy validation update (2026-11-30)
+
+On Windows x64 with .NET SDK 10.0.404, the opt-in ScsC integration test was run
+against the explicitly supplied `save/1/game_backup.sii` copy. It decoded the
+448,952-byte container, applied the existing money and XP preview changes (and
+an existing candidate Coaches skill only if present), and produced a separate
+6,379,339-byte plain-text `.sii` candidate under the system temporary
+directory. The source-hash assertion passed. This candidate is not a ScsC
+container and is not a verified game save.
+
+The opt-in Coaches tests were run against the supplied `save/autosave/game_backup.sii`
+plain-text copy (6,571,174 bytes). Both tests passed: strict text parse/serialize
+was byte-identical; the profile inspector found at least one existing candidate
+skill field; and the job inspector resolved the observed bus-job stage and
+passenger references. The tests checked that the source remained unchanged.
+This confirms only the observed text syntax and reference shapes for this one
+copy; it does not establish field semantics, broader DLC/version compatibility,
+or edit support for those Coach structures.
+
+The complete `dotnet test --solution TSSE.NextGen.sln --configuration Release`
+run used both explicitly supplied copies and a fresh temporary output path. It
+passed 638/638 tests with zero skips. Branch CI on the tested code commit
+`bdd7a82ae8d1850611a102dbb92e51a34f2e684d` passed all seven jobs in workflow
+run [46427075472](https://github.com/Reina-Kousaka1/TS-SE-Tool/actions/runs/46427075472).
+
+An isolated ETS2 launch used a cloned profile beneath a temporary `-homedir`.
+The game selected that cloned profile, but the captured game window remained
+black and the logs did not show a save being loaded. No in-game compatibility
+pass is claimed. Steam Cloud was already disabled in the local client
+configuration; this run did not change that setting. The supplied ScsC source
+hash remained unchanged, and its original zero-byte `save/1/game.sii` remained
+zero bytes. The isolated game process was stopped after the failed visual
+verification.
+
+Architecture self-review by the implementation agent (not independent): the
+local tests establish a real text-save parse/serialize roundtrip and produce a
+separate text candidate from one real ScsC backup, while preserving both source
+copies. They do not authenticate the ScsC header, serialize BSII back into a
+container, prove full semantic preservation, load the candidate in game, or
+exercise recovery. The black game window blocked the required manual save-load
+check, and the ScsC HMAC derivation remains undocumented in the consulted
+sources. Keep the writer test-only, save writes disabled, and this goal
+incomplete until those requirements are resolved and verified.
