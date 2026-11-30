@@ -1,3 +1,4 @@
+using System.Security.Cryptography;
 using TSSE.GameAdapters.Editing;
 using TSSE.Savegames.Syntax;
 using Xunit;
@@ -39,7 +40,7 @@ public sealed class LegacyCoachProfileInspectorTests
     }
 
     [Fact]
-    public void ReadsOnlyPresentCandidateCoachSkillsAndRejectsOutOfRangeRanks()
+    public void ReadsPresentCandidateCoachSkillValuesWithoutAssumingUnverifiedRankLimit()
     {
         string input = Fixture.Replace("bus_experience_points: 4321", "bus_experience_points: 4321\n  long_duty: 2\n  ecodriving: 3", StringComparison.Ordinal);
         LegacyCoachEconomySnapshot snapshot = new LegacyCoachProfileInspector(SiiSyntaxDocument.Parse(input), "economy-id").Snapshot;
@@ -47,8 +48,40 @@ public sealed class LegacyCoachProfileInspectorTests
         Assert.Equal(2, snapshot.CoachSkills["long_duty"]);
         Assert.Equal(3, snapshot.CoachSkills["ecodriving"]);
         Assert.Null(snapshot.CoachSkills["tight_schedule"]);
-        string invalid = input.Replace("long_duty: 2", "long_duty: 4", StringComparison.Ordinal);
-        Assert.Throws<InvalidOperationException>(() => new LegacyCoachProfileInspector(SiiSyntaxDocument.Parse(invalid), "economy-id"));
+        string beyondCandidateLimit = input.Replace("long_duty: 2", "long_duty: 4", StringComparison.Ordinal);
+        LegacyCoachEconomySnapshot unclassified = new LegacyCoachProfileInspector(
+            SiiSyntaxDocument.Parse(beyondCandidateLimit), "economy-id").Snapshot;
+        Assert.Equal(4, unclassified.CoachSkills["long_duty"]);
+    }
+
+    [Fact]
+    public void UserSuppliedTextCopyInspectsObservedCoachProfileFieldsWithoutChangingSource()
+    {
+        string? sourcePath = Environment.GetEnvironmentVariable("TSSE_REAL_COACH_TEXT_COPY_PATH");
+        if (string.IsNullOrWhiteSpace(sourcePath))
+            Assert.Skip("Set TSSE_REAL_COACH_TEXT_COPY_PATH to an explicitly approved text save copy to run this read-only-source smoke test.");
+
+        byte[] sourceBytes = File.ReadAllBytes(sourcePath);
+        byte[] sourceHash = SHA256.HashData(sourceBytes);
+        try
+        {
+            SiiEncodedText encoded = SiiEncodedText.Parse(sourceBytes);
+            Assert.Equal(sourceBytes, encoded.ToBytes());
+            SiiBlock[] economyBlocks = encoded.Syntax.Blocks.Where(block => block.Type == "economy").ToArray();
+            Assert.True(economyBlocks.Length == 1, "The supplied text copy must contain exactly one economy block.");
+            Assert.False(string.IsNullOrWhiteSpace(economyBlocks[0].Id));
+
+            LegacyCoachEconomySnapshot snapshot = new LegacyCoachProfileInspector(
+                encoded.Syntax, economyBlocks[0].Id!).Snapshot;
+            Assert.True(snapshot.CoachSkills.Values.Any(value => value.HasValue),
+                "The supplied text copy should contain at least one observed candidate Coaches skill field.");
+            Assert.Equal(sourceHash, SHA256.HashData(File.ReadAllBytes(sourcePath)));
+        }
+        finally
+        {
+            CryptographicOperations.ZeroMemory(sourceBytes);
+            CryptographicOperations.ZeroMemory(sourceHash);
+        }
     }
 
     [Theory]

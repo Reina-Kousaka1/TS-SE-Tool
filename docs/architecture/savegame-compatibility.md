@@ -86,15 +86,23 @@ non-empty stage and passenger arrays, resolved references to the observed
 stage/passenger block types, and an unchanged source hash. Its targeted run
 passed; the test interprets no route, passenger, payment, or progression fields.
 
-The complete local .NET 10 solution passed 633/633 tests with both explicitly
-provided ScsC and text copies; neither test was skipped. GitHub Actions run
+Another opt-in test runs the Coaches profile inspector against that text copy,
+checks byte-exact roundtrip and source stability, and confirms an observed
+candidate skill field without recording its value. Read-only inspection now
+returns candidate integer values without imposing the unverified 0–3 editing
+cap; the in-memory edit preview still applies that candidate cap. This does not
+establish the skills' semantics or legal game values.
+
+The complete local .NET 10 solution passed 634/634 tests with both explicitly
+provided ScsC and text copies; all three real-copy tests ran, with zero skips.
+GitHub Actions run
 [46213475805](https://github.com/Reina-Kousaka1/TS-SE-Tool/actions/runs/46213475805)
 passed all seven matrix jobs on commit `90743c353edf58f798e84d855bb95ce5b8b50230`.
 The subsequent run
-[46214644001](https://github.com/Reina-Kousaka1/TS-SE-Tool/actions/runs/46214644001)
-passed all seven jobs on commit `350b6c0ab6fde24c0bf90147b53846a30a952a6e`,
-including the new Coach reference test. The private real-save paths are
-unavailable to CI, so both opt-in real-copy tests are skipped by those hosted
+[46214913987](https://github.com/Reina-Kousaka1/TS-SE-Tool/actions/runs/46214913987)
+passed all seven jobs on commit `ee729ab6d9424b884885561ab450cadc29fc809b`;
+it predates this profile-inspector change. The private real-save paths are
+unavailable to CI, so the three opt-in real-copy tests are skipped by hosted
 jobs. These results still do not verify the
 ScsC HMAC, ScsC reconstruction, or acceptance by ETS2; productive writing
 remains disabled.

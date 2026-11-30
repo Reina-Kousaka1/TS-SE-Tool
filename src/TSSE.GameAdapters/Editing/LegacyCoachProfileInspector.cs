@@ -154,8 +154,6 @@ public sealed class LegacyCoachProfileInspector
         foreach (string name in LegacyCoachSkillCatalog.FieldNames)
         {
             int? value = OptionalInt32(economy, name);
-            if (value is int rank && rank is < 0 or > LegacyCoachSkillCatalog.MaximumRank)
-                throw new InvalidOperationException($"The candidate Coaches skill '{name}' is outside its supported synthetic 0–3 range.");
             skills.Add(name, value);
         }
         return new System.Collections.ObjectModel.ReadOnlyDictionary<string, int?>(skills);
