@@ -260,3 +260,24 @@ exercise recovery. The black game window blocked the required manual save-load
 check, and the ScsC HMAC derivation remains undocumented in the consulted
 sources. Keep the writer test-only, save writes disabled, and this goal
 incomplete until those requirements are resolved and verified.
+
+## Career-skill preview self-review (2026-11-30)
+
+No Architect tool is available. This is an implementation-agent self-review,
+not an independent review. The added career-skill preview is limited to the six
+legacy profile field names already used by the original TS-SE Tool. It accepts
+only fields present exactly once in the selected profile, preserves their
+existing signed/unsigned 32-bit BSII type, enforces the historical rank bounds,
+and changes only the selected scalar bytes. Missing, malformed, nil, unknown,
+or out-of-range fields fail closed; the UI remains limited to an explicitly
+selected unwrapped text-SII copy and memory-only undo/redo. The diagnostic
+candidate writers still do not authenticate ScsC or create game-loadable
+containers.
+
+The first CI attempt on commit `03680cfea91a603808231097c9a7f1269258592c`
+exposed a C# 14 compiler collision: a local named `field` inside the
+`CareerSkills` property accessor was parsed as the new backing-field keyword.
+The local has been renamed to `rawField`; the correction is awaiting the next
+CI run. This compile finding does not change the save-format or authorization
+boundary. No real-copy run or in-game compatibility claim is made for the new
+career-skill path.

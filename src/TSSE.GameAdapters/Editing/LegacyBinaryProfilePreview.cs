@@ -95,12 +95,12 @@ public sealed class LegacyBinaryProfilePreview
             var skills = new Dictionary<string, byte>(StringComparer.Ordinal);
             foreach (string name in LegacyProfileSkillCatalog.FieldNames)
             {
-                if (!economy.RawFields.TryGetValue(name, out ExperimentalBinaryRawField? field))
+                if (!economy.RawFields.TryGetValue(name, out ExperimentalBinaryRawField? rawField))
                     continue;
-                if (field is null || field.Bytes.Count != sizeof(uint))
+                if (rawField is null || rawField.Bytes.Count != sizeof(uint))
                     throw new InvalidOperationException($"The existing profile skill '{name}' has an unsupported width.");
 
-                byte value = field.TypeCode switch
+                byte value = rawField.TypeCode switch
                 {
                     0x25 when economy.Int32Fields.TryGetValue(name, out int signedValue) &&
                               signedValue >= 0 && signedValue <= LegacyProfileSkillCatalog.MaximumRank(name)
