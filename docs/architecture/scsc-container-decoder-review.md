@@ -306,9 +306,14 @@ undocumented and that the reference readers do not verify it. The historical
 [`SII_Decrypt` implementation](https://raw.githubusercontent.com/TheLazyTomcat/SII_Decrypt/master/Source/SII_Decrypt_Decryptor.pas)
 declares that header field and decrypts with the published AES key, but its
 decrypt path does not calculate or verify an HMAC. No authenticated writer or
-vendor specification was found in the inspected sources. Reusing a guessed
-HMAC formula would not meet the requested authentication guarantee, so no
-ScsC writer was added and product save writing remains disabled.
+vendor specification was found in the inspected sources. A separate community
+[ScsC encoder](https://github.com/Yasser5711/ets2-ats-save-editor/blob/c50b34710b74d8a026c0c2f4ccdc783dd82e284f/packages/core/src/crypto.ts)
+was found; its implementation zero-fills the HMAC field and says the game does
+not verify it. That is an unauthenticated writer and a community claim, not an
+in-game result from this project. Reusing it would fail the requested container
+authentication requirement. Reusing a guessed HMAC formula would also fail
+that guarantee, so no ScsC writer was added and product save writing remains
+disabled.
 
 Architecture self-review by the implementation agent (not independent): the
 real-copy preview evidence is read-only at the filesystem boundary, while
