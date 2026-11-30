@@ -281,3 +281,10 @@ The local has been renamed to `rawField`; the correction is awaiting the next
 CI run. This compile finding does not change the save-format or authorization
 boundary. No real-copy run or in-game compatibility claim is made for the new
 career-skill path.
+
+The follow-up CI run `46439088716` compiled the changes but found one desktop
+test assertion that expected the historical-bound explanation in the status
+label. The UI intentionally places that explanation in the disabled value
+field and reports editability separately; the assertion now checks both
+visible strings. This is an implementation-agent self-review, not an
+independent review. The next matrix result is still required.

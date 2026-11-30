@@ -217,7 +217,8 @@ public sealed class FixtureDiagnosticsViewModelTests
 
         ProfileSkillEditPreviewViewModel skill = Assert.Single(viewModel.ProfilePreview.CareerSkills);
         Assert.False(skill.IsEditable);
-        Assert.Contains("outside the historical bound", skill.Status, StringComparison.Ordinal);
+        Assert.Contains("outside the historical bound", skill.ValueInput, StringComparison.Ordinal);
+        Assert.Contains("Not editable", skill.Status, StringComparison.Ordinal);
         Assert.False(viewModel.ProfilePreview.IsDirty);
     }
 
