@@ -38,6 +38,22 @@
                   <StackPanel><TextBlock Text="{Binding ExperienceLabel}" /><TextBox Text="{Binding ExperienceInput, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" /></StackPanel>
                   <Button Grid.Column="1" Content="{Binding ApplyLabel}" Command="{Binding ActionCommand}" CommandParameter="experience" VerticalAlignment="Bottom" />
                 </Grid>
+                <StackPanel IsVisible="{Binding HasCareerSkills}" Spacing="6">
+                  <TextBlock Text="{Binding CareerSkillsLabel}" FontWeight="SemiBold" />
+                  <TextBlock Text="{Binding CareerSkillsNote}" TextWrapping="Wrap" />
+                  <ItemsControl ItemsSource="{Binding CareerSkills}">
+                    <ItemsControl.ItemTemplate>
+                      <DataTemplate>
+                        <Grid ColumnDefinitions="*,*,Auto" ColumnSpacing="8" Margin="0,2">
+                          <StackPanel><TextBlock Text="{Binding FieldName}" /><TextBox Text="{Binding ValueInput, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" IsEnabled="{Binding IsEditable}" /></StackPanel>
+                          <TextBlock Grid.Column="1" Text="{Binding Status}" VerticalAlignment="Center" TextWrapping="Wrap" />
+                          <Button Grid.Column="2" Content="{Binding ApplyLabel}" Command="{Binding ActionCommand}" CommandParameter="apply" IsEnabled="{Binding IsEditable}" VerticalAlignment="Bottom" />
+                        </Grid>
+                      </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                  </ItemsControl>
+                </StackPanel>
+                <TextBlock IsVisible="{Binding IsNoCareerSkills}" Text="{Binding NoCareerSkills}" TextWrapping="Wrap" />
                 <Grid IsVisible="{Binding HasCoachExperience}" ColumnDefinitions="*,Auto" ColumnSpacing="8">
                   <StackPanel><TextBlock Text="{Binding CoachExperienceLabel}" /><TextBox Text="{Binding CoachExperienceInput, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" /></StackPanel>
                   <Button Grid.Column="1" Content="{Binding ApplyLabel}" Command="{Binding ActionCommand}" CommandParameter="coach-experience" VerticalAlignment="Bottom" />

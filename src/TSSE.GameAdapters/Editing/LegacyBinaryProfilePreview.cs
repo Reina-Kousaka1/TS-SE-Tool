@@ -82,6 +82,77 @@ public sealed class LegacyBinaryProfilePreview
     public bool CanUndo => _session.CanUndo;
     public bool CanRedo => _session.CanRedo;
 
+    /// <summary>
+    /// Reads only present historical player-skill fields from the selected binary economy block.
+    /// Each field must already use a supported signed or unsigned 32-bit scalar and a known value
+    /// range. Missing and unknown fields are never synthesized.
+    /// </summary>
+    public IReadOnlyDictionary<string, byte> CareerSkills
+    {
+        get
+        {
+            ExperimentalBinaryBlock economy = FindBlock(ExperimentalBinarySiiReader.Read(_session.PreviewBytes), "economy", _economyId);
+            var skills = new Dictionary<string, byte>(StringComparer.Ordinal);
+            foreach (string name in LegacyProfileSkillCatalog.FieldNames)
+            {
+                if (!economy.RawFields.TryGetValue(name, out ExperimentalBinaryRawField? field))
+                    continue;
+                if (field is null || field.Bytes.Count != sizeof(uint))
+                    throw new InvalidOperationException($"The existing profile skill '{name}' has an unsupported width.");
+
+                byte value = field.TypeCode switch
+                {
+                    0x25 when economy.Int32Fields.TryGetValue(name, out int signedValue) &&
+                              signedValue >= 0 && signedValue <= LegacyProfileSkillCatalog.MaximumRank(name)
+                        => checked((byte)signedValue),
+                    0x27 when economy.UInt32Fields.TryGetValue(name, out ExperimentalBinaryUInt32 unsignedValue) &&
+                              !unsignedValue.IsLegacyNil && unsignedValue.Raw <= LegacyProfileSkillCatalog.MaximumRank(name)
+                        => checked((byte)unsignedValue.Raw),
+                    _ => throw new InvalidOperationException($"The existing profile skill '{name}' has an unsupported type or value.")
+                };
+                skills.Add(name, value);
+            }
+            return new System.Collections.ObjectModel.ReadOnlyDictionary<string, byte>(skills);
+        }
+    }
+
+    /// <summary>Changes one existing career skill in memory and preserves its observed BSII scalar type.</summary>
+    public void SetCareerSkill(string name, byte value)
+    {
+        if (!LegacyProfileSkillCatalog.Contains(name))
+            throw new ArgumentException("Unknown legacy profile skill.", nameof(name));
+        if (value > LegacyProfileSkillCatalog.MaximumRank(name))
+            throw new ArgumentOutOfRangeException(nameof(value));
+        if (!CareerSkills.ContainsKey(name))
+            throw new InvalidOperationException("The selected profile does not contain this skill field.");
+
+        ExperimentalBinaryBlock economy = FindBlock(ExperimentalBinarySiiReader.Read(_session.PreviewBytes), "economy", _economyId);
+        ExperimentalBinaryRawField field = economy.RawFields[name];
+        if (field.TypeCode == 0x25)
+            _session.SetInt32("economy", _economyId, name, value);
+        else if (field.TypeCode == 0x27)
+            _session.SetUInt32("economy", _economyId, name, value);
+        else
+            throw new InvalidOperationException("The selected skill field has an unsupported type.");
+    }
+
+    /// <summary>Resets all present historical career skill fields in one undoable in-memory batch.</summary>
+    public void ResetCareerSkills()
+    {
+        IReadOnlyDictionary<string, byte> current = CareerSkills;
+        ExperimentalBinaryBlock economy = FindBlock(ExperimentalBinarySiiReader.Read(_session.PreviewBytes), "economy", _economyId);
+        ExperimentalBinaryScalarEdit[] edits = current
+            .Where(pair => pair.Value != 0)
+            .Select(pair => new ExperimentalBinaryScalarEdit(
+                "economy",
+                _economyId,
+                pair.Key,
+                economy.RawFields[pair.Key].TypeCode,
+                economy.RawFields[pair.Key].TypeCode == 0x25 ? EncodeInt32(0) : EncodeUInt32(0)))
+            .ToArray();
+        _session.Apply(edits);
+    }
+
     /// <summary>Reads present candidate Coaches skill fields only when their BSII values match the observed UInt32 representation.</summary>
     public IReadOnlyDictionary<string, byte> CoachSkills
     {

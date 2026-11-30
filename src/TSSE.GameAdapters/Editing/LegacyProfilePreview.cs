@@ -13,7 +13,6 @@ namespace TSSE.GameAdapters.Editing;
 /// </summary>
 public sealed class LegacyProfilePreview
 {
-    private static readonly string[] SkillNames = ["adr", "long_dist", "heavy", "fragile", "urgent", "mechanical"];
     // Names reported for the Coaches career by an independent 1.62 implementation.
     // Presence and range are still checked against the selected document; fields are never added.
     private readonly SiiEditSession _session;
@@ -76,10 +75,10 @@ public sealed class LegacyProfilePreview
     /// <summary>Reads one explicitly selected legacy-shaped skill from synthetic SII.</summary>
     public byte GetSkill(string name)
     {
-        if (!SkillNames.Contains(name, StringComparer.Ordinal))
+        if (!LegacyProfileSkillCatalog.Contains(name))
             throw new ArgumentException("Unknown synthetic skill.", nameof(name));
         string raw = FindValue(FindBlock(SiiSyntaxDocument.Parse(_session.PreviewText), "economy", _economyId), name);
-        if (!byte.TryParse(raw, NumberStyles.None, CultureInfo.InvariantCulture, out byte value) || value > SkillMaximum(name))
+        if (!byte.TryParse(raw, NumberStyles.None, CultureInfo.InvariantCulture, out byte value) || value > LegacyProfileSkillCatalog.MaximumRank(name))
             throw new InvalidOperationException("The skill value is missing, ambiguous, or unsupported.");
         return value;
     }
@@ -87,12 +86,10 @@ public sealed class LegacyProfilePreview
     public void SetSkill(string name, byte value)
     {
         byte current = GetSkill(name);
-        if (value > SkillMaximum(name)) throw new ArgumentOutOfRangeException(nameof(value));
+        if (value > LegacyProfileSkillCatalog.MaximumRank(name)) throw new ArgumentOutOfRangeException(nameof(value));
         if (value != current)
             _session.Apply([new("economy", _economyId, name, value.ToString(CultureInfo.InvariantCulture))]);
     }
-
-    private static byte SkillMaximum(string name) => name == "adr" ? (byte)63 : (byte)6;
 
     /// <summary>Reads one candidate Coaches skill only when the selected document already contains it.</summary>
     public byte GetCoachSkill(string name)
@@ -142,7 +139,7 @@ public sealed class LegacyProfilePreview
     public void ResetSkills()
     {
         var edits = new List<SiiFieldEdit>();
-        foreach (string name in SkillNames)
+        foreach (string name in LegacyProfileSkillCatalog.FieldNames)
             if (GetSkill(name) != 0)
                 edits.Add(new("economy", _economyId, name, "0"));
         _session.Apply(edits);

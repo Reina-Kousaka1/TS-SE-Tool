@@ -172,6 +172,56 @@ public sealed class FixtureDiagnosticsViewModelTests
     }
 
     [Fact]
+    public void SelectedProfileCareerSkillsAreEditedOnlyInMemoryAndUndoable()
+    {
+        var viewModel = new FixtureDiagnosticsViewModel(new UiTextCatalog(CultureInfo.GetCultureInfo("en")));
+        byte[] bytes = "SiiNunit\n{\n economy : e {\n  bank: b\n  experience_points: 500\n  adr: 5\n  long_dist: 2\n  unknown_field: keep-me\n }\n bank : b {\n  money_account: 987654\n }\n}\n"u8.ToArray();
+        byte[] originalHash = SHA256.HashData(bytes);
+
+        viewModel.InspectSelectedBytes(bytes);
+        SelectedProfileEditPreviewViewModel preview = viewModel.ProfilePreview;
+
+        Assert.True(preview.HasCareerSkills);
+        Assert.Equal(2, preview.CareerSkills.Count);
+        ProfileSkillEditPreviewViewModel adr = Assert.Single(preview.CareerSkills, item => item.FieldName == "adr");
+        ProfileSkillEditPreviewViewModel longDistance = Assert.Single(preview.CareerSkills, item => item.FieldName == "long_dist");
+        Assert.True(adr.IsEditable);
+        Assert.True(longDistance.IsEditable);
+
+        longDistance.ValueInput = "6";
+        longDistance.ActionCommand.Execute("apply");
+        Assert.True(preview.IsDirty);
+        Assert.Contains("long_dist: 2 → 6", preview.ChangeSummary, StringComparison.Ordinal);
+        Assert.DoesNotContain("unknown_field", preview.ChangeSummary, StringComparison.Ordinal);
+        Assert.Equal(originalHash, SHA256.HashData(bytes));
+
+        preview.ActionCommand.Execute("undo");
+        Assert.False(preview.IsDirty);
+        Assert.Equal("2", longDistance.ValueInput);
+        preview.ActionCommand.Execute("redo");
+        Assert.True(preview.IsDirty);
+        Assert.Equal("6", longDistance.ValueInput);
+
+        preview.ActionCommand.Execute("clear");
+        Assert.Empty(preview.CareerSkills);
+        Assert.False(preview.HasCareerSkills);
+    }
+
+    [Fact]
+    public void SelectedProfileCareerSkillOutsideHistoricalBoundIsVisibleButNotEditable()
+    {
+        var viewModel = new FixtureDiagnosticsViewModel(new UiTextCatalog(CultureInfo.GetCultureInfo("en")));
+        byte[] bytes = "SiiNunit\n{\n economy : e {\n  bank: b\n  experience_points: 500\n  long_dist: 7\n }\n bank : b {\n  money_account: 9\n }\n}\n"u8.ToArray();
+
+        viewModel.InspectSelectedBytes(bytes);
+
+        ProfileSkillEditPreviewViewModel skill = Assert.Single(viewModel.ProfilePreview.CareerSkills);
+        Assert.False(skill.IsEditable);
+        Assert.Contains("outside the historical bound", skill.Status, StringComparison.Ordinal);
+        Assert.False(viewModel.ProfilePreview.IsDirty);
+    }
+
+    [Fact]
     public void UserSuppliedScsCCopyIsNeverOpenedForEditing()
     {
         string? sourcePath = Environment.GetEnvironmentVariable("TSSE_REAL_SAVE_COPY_PATH");

@@ -325,8 +325,9 @@ internal static class LegacyBinaryProfileCopyWriter
             return oldField.TypeCode == UInt32Type;
         if (fieldName == "bus_experience_points")
             return oldField.TypeCode is Int32Type or UInt32Type;
-        return LegacyCoachSkillCatalog.FieldNames.Contains(fieldName, StringComparer.Ordinal) &&
-            oldField.TypeCode == UInt32Type;
+        if (LegacyCoachSkillCatalog.FieldNames.Contains(fieldName, StringComparer.Ordinal))
+            return oldField.TypeCode == UInt32Type;
+        return LegacyProfileSkillCatalog.Contains(fieldName) && (oldField.TypeCode is Int32Type or UInt32Type);
     }
 
     private static bool HasValidEditedScalar(string blockType, string fieldName, uint typeCode, IReadOnlyList<byte> bytes)
@@ -344,8 +345,19 @@ internal static class LegacyBinaryProfileCopyWriter
         uint raw = BinaryPrimitives.ReadUInt32LittleEndian(value);
         if (typeCode == UInt32Type && (fieldName == "experience_points" || fieldName == "bus_experience_points"))
             return raw != uint.MaxValue;
-        return typeCode == UInt32Type && LegacyCoachSkillCatalog.FieldNames.Contains(fieldName, StringComparer.Ordinal) &&
-            raw <= LegacyCoachSkillCatalog.MaximumRank;
+        if (typeCode == UInt32Type && LegacyCoachSkillCatalog.FieldNames.Contains(fieldName, StringComparer.Ordinal))
+            return raw <= LegacyCoachSkillCatalog.MaximumRank;
+        if (LegacyProfileSkillCatalog.Contains(fieldName))
+        {
+            byte maximum = LegacyProfileSkillCatalog.MaximumRank(fieldName);
+            if (typeCode == Int32Type)
+            {
+                int signed = BinaryPrimitives.ReadInt32LittleEndian(value);
+                return signed >= 0 && signed <= maximum;
+            }
+            return typeCode == UInt32Type && raw <= maximum;
+        }
+        return false;
     }
 
     private static bool SameIdentifier(ExperimentalBinaryBlockIdentifier? left, ExperimentalBinaryBlockIdentifier? right) =>

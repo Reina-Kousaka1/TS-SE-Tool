@@ -238,7 +238,8 @@ internal static class LegacyBinaryTextSaveCopyWriter
             return difference.FieldName == "money_account";
         return difference.BlockType == "economy" && difference.FieldName is string fieldName &&
             (fieldName is "experience_points" or "bus_experience_points" ||
-             LegacyCoachSkillCatalog.FieldNames.Contains(fieldName, StringComparer.Ordinal));
+             LegacyCoachSkillCatalog.FieldNames.Contains(fieldName, StringComparer.Ordinal) ||
+             LegacyProfileSkillCatalog.Contains(fieldName));
     }
 
     private static string StrictUtf8Text(byte[] bytes)

@@ -29,10 +29,12 @@ public sealed class SelectedProfileEditPreviewViewModel : ObservableObject
         _message = _text.Get("selectedProfile.ready");
         ActionCommand = new RelayCommand<string>(Execute);
         CoachSkills = new ObservableCollection<CoachSkillEditPreviewViewModel>();
+        CareerSkills = new ObservableCollection<ProfileSkillEditPreviewViewModel>();
     }
 
     public RelayCommand<string> ActionCommand { get; }
     public ObservableCollection<CoachSkillEditPreviewViewModel> CoachSkills { get; }
+    public ObservableCollection<ProfileSkillEditPreviewViewModel> CareerSkills { get; }
     public bool HasInspection { get => _hasInspection; private set => SetProperty(ref _hasInspection, value); }
     public bool IsEditable => _session is not null;
     public bool IsDirty => _session?.IsDirty == true;
@@ -41,6 +43,8 @@ public sealed class SelectedProfileEditPreviewViewModel : ObservableObject
     public bool HasCoachExperience => _session?.Current.CoachExperience is not null;
     public bool HasCoachSkills => CoachSkills.Count != 0;
     public bool IsNoCoachSkills => !HasCoachSkills;
+    public bool HasCareerSkills => CareerSkills.Count != 0;
+    public bool IsNoCareerSkills => !HasCareerSkills;
     public string Heading => _text.Get("selectedProfile.heading");
     public string Description => _text.Get("selectedProfile.description");
     public string Status { get => _status; private set => SetProperty(ref _status, value); }
@@ -50,6 +54,9 @@ public sealed class SelectedProfileEditPreviewViewModel : ObservableObject
     public string CoachSkillsLabel => _text.Get("selectedProfile.coachSkills");
     public string CoachSkillsNote => _text.Get("selectedProfile.coachSkillsNote");
     public string NoCoachSkills => _text.Get("selectedProfile.noCoachSkills");
+    public string CareerSkillsLabel => _text.Get("selectedProfile.careerSkills");
+    public string CareerSkillsNote => _text.Get("selectedProfile.careerSkillsNote");
+    public string NoCareerSkills => _text.Get("selectedProfile.noCareerSkills");
     public string UndoLabel => _text.Get("profileDemo.undo");
     public string RedoLabel => _text.Get("profileDemo.redo");
     public string ClearLabel => _text.Get("selectedProfile.clear");
@@ -91,6 +98,7 @@ public sealed class SelectedProfileEditPreviewViewModel : ObservableObject
 
             _ = LegacyProfileReadInspector.InspectText(decoded.TextDocument);
             _session = new LegacyProfilePreview(decoded.TextDocument, economies[0].Id!);
+            PopulateCareerSkills(economies[0]);
             PopulateCoachSkills(economies[0]);
             Status = _text.Get("selectedProfile.loaded");
             Message = _text.Get("selectedProfile.ready");
@@ -99,6 +107,7 @@ public sealed class SelectedProfileEditPreviewViewModel : ObservableObject
         catch (Exception ex) when (ex is InvalidDataException or InvalidOperationException or ArgumentException or FormatException)
         {
             _session = null;
+            CareerSkills.Clear();
             CoachSkills.Clear();
             Status = _text.Get("selectedProfile.unavailable");
         }
@@ -109,6 +118,7 @@ public sealed class SelectedProfileEditPreviewViewModel : ObservableObject
     public void Clear()
     {
         _session = null;
+        CareerSkills.Clear();
         CoachSkills.Clear();
         BalanceInput = string.Empty;
         ExperienceInput = string.Empty;
@@ -148,6 +158,28 @@ public sealed class SelectedProfileEditPreviewViewModel : ObservableObject
         }
     }
 
+    private void PopulateCareerSkills(TSSE.Savegames.Syntax.SiiBlock economy)
+    {
+        CareerSkills.Clear();
+        foreach (string name in LegacyProfileSkillCatalog.FieldNames)
+        {
+            TSSE.Savegames.Syntax.SiiField[] fields = economy.Fields.Where(field => field.Name == name).ToArray();
+            if (fields.Length == 0) continue;
+
+            bool editable = fields.Length == 1 &&
+                byte.TryParse(fields[0].Value, NumberStyles.None, CultureInfo.InvariantCulture, out byte rank) &&
+                rank <= LegacyProfileSkillCatalog.MaximumRank(name);
+            CareerSkills.Add(new ProfileSkillEditPreviewViewModel(
+                name,
+                editable ? fields[0].Value : _text.Get("selectedProfile.skillUnavailable"),
+                editable,
+                _text.Get("selectedProfile.skillApply"),
+                _text.Get(editable ? "selectedProfile.skillCandidate" : "selectedProfile.skillUnavailableStatus"),
+                "career-skill:",
+                Execute));
+        }
+    }
+
     private void Execute(string action)
     {
         if (action == "clear")
@@ -172,6 +204,8 @@ public sealed class SelectedProfileEditPreviewViewModel : ObservableObject
                 "redo" => _session.Redo(),
                 _ when action.StartsWith("coach-skill:", StringComparison.Ordinal)
                     => ApplyCoachSkill(action[12..]),
+                _ when action.StartsWith("career-skill:", StringComparison.Ordinal)
+                    => ApplyCareerSkill(action[13..]),
                 _ => false
             };
 
@@ -205,6 +239,16 @@ public sealed class SelectedProfileEditPreviewViewModel : ObservableObject
         return true;
     }
 
+    private bool ApplyCareerSkill(string name)
+    {
+        ProfileSkillEditPreviewViewModel? row = CareerSkills.SingleOrDefault(item => item.FieldName == name && item.IsEditable);
+        if (row is null || !byte.TryParse(row.ValueInput, NumberStyles.None, CultureInfo.InvariantCulture, out byte value) ||
+            value > LegacyProfileSkillCatalog.MaximumRank(name))
+            return false;
+        _session!.SetSkill(name, value);
+        return true;
+    }
+
     private void RefreshValues()
     {
         if (_session is null) return;
@@ -212,6 +256,8 @@ public sealed class SelectedProfileEditPreviewViewModel : ObservableObject
         BalanceInput = current.Balance.ToString(CultureInfo.InvariantCulture);
         ExperienceInput = current.Experience.ToString(CultureInfo.InvariantCulture);
         CoachExperienceInput = current.CoachExperience?.ToString(CultureInfo.InvariantCulture) ?? string.Empty;
+        foreach (ProfileSkillEditPreviewViewModel row in CareerSkills.Where(item => item.IsEditable))
+            row.ValueInput = _session.GetSkill(row.FieldName).ToString(CultureInfo.InvariantCulture);
         foreach (CoachSkillEditPreviewViewModel row in CoachSkills.Where(item => item.IsEditable))
             row.ValueInput = _session.GetCoachSkill(row.FieldName).ToString(CultureInfo.InvariantCulture);
     }
@@ -225,30 +271,35 @@ public sealed class SelectedProfileEditPreviewViewModel : ObservableObject
         OnPropertyChanged(nameof(HasCoachExperience));
         OnPropertyChanged(nameof(HasCoachSkills));
         OnPropertyChanged(nameof(IsNoCoachSkills));
+        OnPropertyChanged(nameof(HasCareerSkills));
+        OnPropertyChanged(nameof(IsNoCareerSkills));
         OnPropertyChanged(nameof(ChangeSummary));
     }
 }
 
-public sealed class CoachSkillEditPreviewViewModel : ObservableObject
+public class ProfileSkillEditPreviewViewModel : ObservableObject
 {
     private readonly Action<string> _execute;
+    private readonly string _actionPrefix;
     private string _valueInput;
 
-    internal CoachSkillEditPreviewViewModel(
+    internal ProfileSkillEditPreviewViewModel(
         string fieldName,
         string valueInput,
         bool isEditable,
         string applyLabel,
-        IUiTextCatalog text,
+        string status,
+        string actionPrefix,
         Action<string> execute)
     {
         FieldName = fieldName;
         _valueInput = valueInput;
         IsEditable = isEditable;
         ApplyLabel = applyLabel;
-        Status = text.Get(isEditable ? "selectedProfile.coachSkillCandidate" : "selectedProfile.coachSkillUnavailable");
+        Status = status;
+        _actionPrefix = actionPrefix;
         _execute = execute;
-        ActionCommand = new RelayCommand<string>(_ => _execute("coach-skill:" + FieldName));
+        ActionCommand = new RelayCommand<string>(_ => _execute(_actionPrefix + FieldName));
     }
 
     public string FieldName { get; }
@@ -257,4 +308,25 @@ public sealed class CoachSkillEditPreviewViewModel : ObservableObject
     public string ApplyLabel { get; }
     public RelayCommand<string> ActionCommand { get; }
     public string ValueInput { get => _valueInput; set => SetProperty(ref _valueInput, value ?? string.Empty); }
+}
+
+public sealed class CoachSkillEditPreviewViewModel : ProfileSkillEditPreviewViewModel
+{
+    internal CoachSkillEditPreviewViewModel(
+        string fieldName,
+        string valueInput,
+        bool isEditable,
+        string applyLabel,
+        IUiTextCatalog text,
+        Action<string> execute)
+        : base(
+            fieldName,
+            valueInput,
+            isEditable,
+            applyLabel,
+            text.Get(isEditable ? "selectedProfile.coachSkillCandidate" : "selectedProfile.coachSkillUnavailable"),
+            "coach-skill:",
+            execute)
+    {
+    }
 }
